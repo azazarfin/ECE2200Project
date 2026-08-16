@@ -28,6 +28,28 @@ graph LR
 
 The Arduino reads temperature and humidity from the DHT11 sensor every 2 seconds and sends the data as a comma-separated string (e.g., `28,74`) over UART at 9600 baud. The STM32 receives the data, parses it, and displays both values on the ILI9341 TFT display.
 
+## How It Works (The Basics)
+
+The system is built on three different types of electronic communication:
+
+1. **Reading the Sensor (1-Wire Protocol)**
+   The DHT11 is a digital sensor. Instead of sending an analog voltage that changes with temperature, it sends a precise sequence of HIGH and LOW pulses over a single data wire (Pin D3). 
+   - The Arduino first sends a "wakeup" signal by pulling the line LOW for 20 milliseconds.
+   - The DHT11 responds with 40 bits of data (pulses). The length of each HIGH pulse determines whether the bit is a `0` (short pulse, ~26µs) or a `1` (long pulse, ~70µs).
+   - The Arduino decodes these 40 bits into 5 bytes: Integer Humidity, Decimal Humidity, Integer Temp, Decimal Temp, and a Checksum to verify the data is correct.
+
+2. **Microcontroller Chat (UART Serial)**
+   Once the Arduino has the temperature and humidity, it needs to send it to the STM32. It uses UART (Universal Asynchronous Receiver-Transmitter) — the same protocol used by the Arduino Serial Monitor.
+   - The Arduino sends the data over its TX (Transmit) pin at a speed of 9600 baud (bits per second).
+   - The STM32 listens on its RX (Receive) pin (PA10). 
+   - The data is sent as simple text, like `"28,74\n"`. The STM32 waits for the newline character (`\n`), splits the text at the comma, and extracts the two numbers.
+
+3. **Driving the Display (SPI)**
+   The STM32 acts as the "graphics card" for the ILI9341 LCD. It uses a protocol called SPI (Serial Peripheral Interface).
+   - The STM32 sends commands to the screen to set up a "window" (a specific rectangular area on the screen).
+   - It then rapidly pushes 16-bit color data (RGB565 format) into that window pixel-by-pixel to draw text and backgrounds.
+   - Because we are drawing just text on a black background, the screen updates very quickly.
+
 ## Hardware
 
 ### Components
@@ -41,30 +63,32 @@ The Arduino reads temperature and humidity from the DHT11 sensor every 2 seconds
 ### Wiring
 
 #### DHT11 → Arduino Nano
-| DHT11 Pin | Arduino Pin |
-|---|---|
-| VCC | 5V |
-| DATA | D3 |
-| GND | GND |
+| DHT11 Pin | Arduino Pin | Explanation |
+|---|---|---|
+| **VCC** | 5V | Provides 5V power to the sensor. |
+| **DATA** | D3 | The digital line where the 1-wire protocol pulses are sent. We chose D3 as it's a standard digital I/O pin. |
+| **GND** | GND | Completes the electrical circuit. |
 
 #### Arduino Nano → STM32
-| Arduino Pin | STM32 Pin |
-|---|---|
-| TX (pin 1) | PA10 (UART1 RX) |
-| GND | GND |
+| Arduino Pin | STM32 Pin | Explanation |
+|---|---|---|
+| **TX (Pin 1)** | PA10 (UART1 RX) | Arduino Transmit (TX) connects to STM32 Receive (RX). This is how the text string (e.g., `28,74`) is sent. |
+| **GND** | GND | **Critical:** Both boards must share a common ground so they have the same 0V reference to understand the data signals. |
 
-> PA10 on STM32F103 is 5V tolerant — no voltage divider needed.
+> **Note on Voltage:** The Arduino Nano runs at 5V, so its TX pin outputs a 5V signal. The STM32 runs at 3.3V. Normally this would damage the STM32, but pin **PA10 is 5V tolerant**, so it's safe to connect directly.
 
 #### STM32 → ILI9341 Display
-| ILI9341 Pin | STM32 Pin |
-|---|---|
-| CS | PA4 |
-| DC | PA2 |
-| RST | PA3 |
-| SCK | PA5 |
-| MOSI | PA7 |
-| VCC | 3.3V |
-| GND | GND |
+This display uses **SPI (Serial Peripheral Interface)**. We manually control these pins (bit-banging) to send graphics data.
+
+| ILI9341 Pin | STM32 Pin | Explanation |
+|---|---|---|
+| **CS** | PA4 | **Chip Select:** Pulled LOW to tell the display "I am talking to you now". |
+| **DC** | PA2 | **Data/Command:** Pulled LOW when sending a command (like "set window"), pulled HIGH when sending pixel color data. |
+| **RST** | PA3 | **Reset:** Pulled LOW momentarily during startup to reset the screen hardware. |
+| **SCK** | PA5 | **Serial Clock:** Toggles HIGH and LOW to synchronize the data bits being sent. |
+| **MOSI**| PA7 | **Master Out, Slave In:** The actual pixel/command data bits are pushed out through this pin to the display. |
+| **VCC** | 3.3V | Provides 3.3V power to the display logic. |
+| **GND** | GND | Completes the electrical circuit. |
 
 ## Software
 
