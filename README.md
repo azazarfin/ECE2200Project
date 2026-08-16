@@ -8,9 +8,22 @@ A real-time temperature and humidity monitoring system using an **Arduino Nano**
 
 ```mermaid
 graph LR
-    A["DHT11 Sensor<br/>(D3)"] -->|Digital| B["Arduino Nano"]
-    B -->|"UART 9600 baud<br/>(TX → PA10)"| C["STM32F103<br/>(Blue Pill)"]
-    C -->|"Bit-banged SPI"| D["ILI9341<br/>240x320 TFT"]
+    subgraph Environment
+        A((DHT11<br>Sensor))
+    end
+    
+    subgraph Processing
+        B[Arduino Nano<br>Data Acquisition]
+        C[STM32F103<br>Display Controller]
+    end
+    
+    subgraph UI
+        D{{ILI9341 TFT<br>240x320 Display}}
+    end
+
+    A -- "Digital Pin D3<br>(1-wire protocol)" --> B
+    B -- "UART TX -> PA10<br>(9600 baud)" --> C
+    C -- "Bit-banged SPI<br>(PA2,3,4,5,7)" --> D
 ```
 
 The Arduino reads temperature and humidity from the DHT11 sensor every 2 seconds and sends the data as a comma-separated string (e.g., `28,74`) over UART at 9600 baud. The STM32 receives the data, parses it, and displays both values on the ILI9341 TFT display.
